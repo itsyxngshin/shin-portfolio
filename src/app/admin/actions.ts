@@ -1,26 +1,31 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { del } from "@vercel/blob";
 import {
   clearAdminSession,
   createAdminSession,
   requireAdmin,
   verifyPassword,
 } from "@/lib/auth";
+import { recordAuditLog } from "@/lib/audit";
 import { db } from "@/db";
 import {
   achievements,
   engagements,
   features,
+  mediaAssets,
   posts,
   projects,
   siteProfile,
   type MediaGalleryItem,
 } from "@/db/schema";
 
-/* --- Utilities --- */
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 function slugify(text: string) {
   return text
     .toLowerCase()
@@ -52,97 +57,181 @@ function parseGallery(raw: FormDataEntryValue | null): MediaGalleryItem[] {
   }
 }
 
-/* --- Auth --- */
+function refreshAdminViews() {
+  revalidatePath("/admin");
+  revalidatePath("/admin/audit-logs");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auth Actions                                                               */
+/* -------------------------------------------------------------------------- */
 export async function loginAction(
   _prev: { error?: string } | null,
   formData: FormData
 ) {
   const password = String(formData.get("password") || "");
   if (!verifyPassword(password)) {
+    await recordAuditLog({
+      action: "login_failed",
+      entityType: "auth",
+      entityLabel: "Admin Login",
+      summary: "Failed admin sign-in attempt (invalid password)",
+    });
     return { error: "Invalid admin password." };
   }
+
   await createAdminSession();
+  await recordAuditLog({
+    action: "login",
+    entityType: "auth",
+    entityLabel: "Admin Login",
+    summary: "Admin signed in to CMS Command Deck",
+  });
+
   redirect("/admin");
 }
 
 export async function logoutAction() {
+  await recordAuditLog({
+    action: "logout",
+    entityType: "auth",
+    entityLabel: "Admin Logout",
+    summary: "Admin signed out of CMS Command Deck",
+  });
   await clearAdminSession();
   redirect("/admin");
 }
 
-/* --- 1. Site Profile --- */
+/* -------------------------------------------------------------------------- */
+/* 1. Site Profile                                                            */
+/* -------------------------------------------------------------------------- */
 export async function updateProfileAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
+  const fullName = String(formData.get("fullName") || "").trim();
 
   await db
     .update(siteProfile)
     .set({
-      brandMonogram: String(formData.get("brandMonogram") || "ADOR"),
-      fullName: String(formData.get("fullName") || ""),
-      roleTitle: String(formData.get("roleTitle") || ""),
-      heroHeadlinePrefix: String(formData.get("heroHeadlinePrefix") || "Hi, I am"),
-      heroTagline: String(formData.get("heroTagline") || ""),
-      aboutSummary: String(formData.get("aboutSummary") || ""),
-      availabilityText: String(formData.get("availabilityText") || ""),
+      brandMonogram: String(formData.get("brandMonogram") || "ADOR").trim(),
+      fullName,
+      roleTitle: String(formData.get("roleTitle") || "").trim(),
+      heroHeadlinePrefix: String(
+        formData.get("heroHeadlinePrefix") || "Hi, I am"
+      ).trim(),
+      heroTagline: String(formData.get("heroTagline") || "").trim(),
+      aboutSummary: String(formData.get("aboutSummary") || "").trim(),
+      availabilityText: String(formData.get("availabilityText") || "").trim(),
       isAvailable: formData.get("isAvailable") === "on",
-      portraitUrl: String(formData.get("portraitUrl") || "") || null,
-      cvUrl: String(formData.get("cvUrl") || "") || null,
+      portraitUrl: String(formData.get("portraitUrl") || "").trim() || null,
+      cvUrl: String(formData.get("cvUrl") || "").trim() || null,
       socialLinks: {
-        github: String(formData.get("github") || "") || undefined,
-        linkedin: String(formData.get("linkedin") || "") || undefined,
-        email: String(formData.get("email") || "") || undefined,
+        github: String(formData.get("github") || "").trim() || undefined,
+        linkedin: String(formData.get("linkedin") || "").trim() || undefined,
+        email: String(formData.get("email") || "").trim() || undefined,
       },
       updatedAt: new Date(),
     })
     .where(eq(siteProfile.id, id));
 
+  await recordAuditLog({
+    action: "update",
+    entityType: "profile",
+    entityId: id,
+    entityLabel: fullName || "Site Profile",
+    summary: "Updated hero, bio, availability, and profile links",
+  });
+
   updateTag("portfolio");
   updateTag("landing");
+  refreshAdminViews();
 }
 
-/* --- 2. Projects --- */
+/* -------------------------------------------------------------------------- */
+/* 2. Projects                                                                */
+/* -------------------------------------------------------------------------- */
 export async function saveProjectAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id") || 0);
   const title = String(formData.get("title") || "").trim();
   const slug = slugify(String(formData.get("slug") || title));
+  const mediaGallery = parseGallery(formData.get("mediaGallery"));
+  const status = (formData.get("status") === "draft" ? "draft" : "published") as
+    | "draft"
+    | "published";
 
   const payload = {
     title,
     slug,
-    summary: String(formData.get("summary") || ""),
+    summary: String(formData.get("summary") || "").trim(),
     techStack: parseList(formData.get("techStack")),
     keyFeatures: parseLines(formData.get("keyFeatures")),
-    coverUrl: String(formData.get("coverUrl") || "") || null,
-    repoUrl: String(formData.get("repoUrl") || "") || null,
-    liveUrl: String(formData.get("liveUrl") || "") || null,
-    mediaGallery: parseGallery(formData.get("mediaGallery")),
+    coverUrl: String(formData.get("coverUrl") || "").trim() || null,
+    repoUrl: String(formData.get("repoUrl") || "").trim() || null,
+    liveUrl: String(formData.get("liveUrl") || "").trim() || null,
+    mediaGallery,
     featured: formData.get("featured") === "on",
-    status: (formData.get("status") === "draft" ? "draft" : "published") as
-      | "draft"
-      | "published",
+    status,
   };
 
+  let savedId = id;
   if (id > 0) {
     await db.update(projects).set(payload).where(eq(projects.id, id));
   } else {
-    await db.insert(projects).values(payload);
+    const [inserted] = await db
+      .insert(projects)
+      .values(payload)
+      .returning({ id: projects.id });
+    savedId = inserted?.id ?? 0;
   }
 
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "project",
+    entityId: savedId,
+    entityLabel: title,
+    summary: `${id > 0 ? "Updated" : "Created"} project (${status}) with ${mediaGallery.length} gallery frame(s)`,
+    metadata: { slug, status, featured: payload.featured, photoCount: mediaGallery.length },
+  });
+
   updateTag("portfolio");
+  updateTag("landing");
   updateTag("projects");
   updateTag(`project-${slug}`);
+  refreshAdminViews();
 }
 
 export async function deleteProjectAction(id: number) {
   await requireAdmin();
+  const [existing] = await db
+    .select({ id: projects.id, title: projects.title, slug: projects.slug })
+    .from(projects)
+    .where(eq(projects.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
   await db.delete(projects).where(eq(projects.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "project",
+    entityId: existing.id,
+    entityLabel: existing.title,
+    summary: `Deleted project "/projects/${existing.slug}"`,
+    metadata: { slug: existing.slug },
+  });
+
   updateTag("portfolio");
+  updateTag("landing");
   updateTag("projects");
+  updateTag(`project-${existing.slug}`);
+  refreshAdminViews();
 }
 
-/* --- 3. Blog Posts --- */
+/* -------------------------------------------------------------------------- */
+/* 3. Blog Posts                                                              */
+/* -------------------------------------------------------------------------- */
 export async function savePostAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id") || 0);
@@ -152,147 +241,349 @@ export async function savePostAction(formData: FormData) {
     | "draft"
     | "published";
   const contentMd = String(formData.get("contentMd") || "");
+  const mediaGallery = parseGallery(formData.get("mediaGallery"));
   const wordCount = contentMd.trim().split(/\s+/).filter(Boolean).length;
   const readingTimeMin = Math.max(
     1,
     Number(formData.get("readingTimeMin")) || Math.ceil(wordCount / 200)
   );
 
+  // Preserve original publish timestamp when editing an already-published post
+  let publishedAt: Date | null = status === "published" ? new Date() : null;
+  if (id > 0 && status === "published") {
+    const [existing] = await db
+      .select({ publishedAt: posts.publishedAt })
+      .from(posts)
+      .where(eq(posts.id, id))
+      .limit(1);
+    if (existing?.publishedAt) {
+      publishedAt = existing.publishedAt;
+    }
+  }
+
   const payload = {
     title,
     slug,
-    excerpt: String(formData.get("excerpt") || ""),
+    excerpt: String(formData.get("excerpt") || "").trim(),
     contentMd,
     tags: parseList(formData.get("tags")),
-    coverUrl: String(formData.get("coverUrl") || "") || null,
-    mediaGallery: parseGallery(formData.get("mediaGallery")),
+    coverUrl: String(formData.get("coverUrl") || "").trim() || null,
+    mediaGallery,
     readingTimeMin,
     status,
-    publishedAt: status === "published" ? new Date() : null,
+    publishedAt,
   };
 
+  let savedId = id;
   if (id > 0) {
     await db.update(posts).set(payload).where(eq(posts.id, id));
   } else {
-    await db.insert(posts).values(payload);
+    const [inserted] = await db
+      .insert(posts)
+      .values(payload)
+      .returning({ id: posts.id });
+    savedId = inserted?.id ?? 0;
   }
 
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "post",
+    entityId: savedId,
+    entityLabel: title,
+    summary: `${id > 0 ? "Updated" : "Published"} blog post (${status}, ${wordCount} words)`,
+    metadata: { slug, status, wordCount, readingTimeMin, photoCount: mediaGallery.length },
+  });
+
   updateTag("portfolio");
+  updateTag("landing");
   updateTag("posts");
   updateTag(`post-${slug}`);
+  refreshAdminViews();
 }
 
 export async function deletePostAction(id: number) {
   await requireAdmin();
+  const [existing] = await db
+    .select({ id: posts.id, title: posts.title, slug: posts.slug })
+    .from(posts)
+    .where(eq(posts.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
   await db.delete(posts).where(eq(posts.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "post",
+    entityId: existing.id,
+    entityLabel: existing.title,
+    summary: `Deleted blog post "/blog/${existing.slug}"`,
+    metadata: { slug: existing.slug },
+  });
+
   updateTag("portfolio");
+  updateTag("landing");
   updateTag("posts");
+  updateTag(`post-${existing.slug}`);
+  refreshAdminViews();
 }
 
-/* --- 4. Features Page Items --- */
+/* -------------------------------------------------------------------------- */
+/* 4. Features Page Items                                                     */
+/* -------------------------------------------------------------------------- */
 export async function saveFeatureAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id") || 0);
   const title = String(formData.get("title") || "").trim();
   const slug = slugify(String(formData.get("slug") || title));
+  const category = String(formData.get("category") || "spotlight") as
+    | "press"
+    | "spotlight"
+    | "talk"
+    | "case-study";
+  const status = (formData.get("status") === "draft" ? "draft" : "published") as
+    | "draft"
+    | "published";
+  const mediaGallery = parseGallery(formData.get("mediaGallery"));
 
   const payload = {
     title,
     slug,
-    category: (String(formData.get("category") || "spotlight") as
-      | "press"
-      | "spotlight"
-      | "talk"
-      | "case-study"),
-    publication: String(formData.get("publication") || ""),
-    publishedLabel: String(formData.get("publishedLabel") || ""),
-    summary: String(formData.get("summary") || ""),
+    category,
+    publication: String(formData.get("publication") || "").trim(),
+    publishedLabel: String(formData.get("publishedLabel") || "").trim(),
+    summary: String(formData.get("summary") || "").trim(),
     highlights: parseLines(formData.get("highlights")),
-    externalUrl: String(formData.get("externalUrl") || "") || null,
-    externalLabel: String(formData.get("externalLabel") || "View Feature"),
-    mediaGallery: parseGallery(formData.get("mediaGallery")),
-    status: (formData.get("status") === "draft" ? "draft" : "published") as
-      | "draft"
-      | "published",
+    externalUrl: String(formData.get("externalUrl") || "").trim() || null,
+    externalLabel:
+      String(formData.get("externalLabel") || "View Feature").trim(),
+    mediaGallery,
+    status,
   };
 
+  let savedId = id;
   if (id > 0) {
     await db.update(features).set(payload).where(eq(features.id, id));
   } else {
-    await db.insert(features).values(payload);
+    const [inserted] = await db
+      .insert(features)
+      .values(payload)
+      .returning({ id: features.id });
+    savedId = inserted?.id ?? 0;
   }
+
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "feature",
+    entityId: savedId,
+    entityLabel: title,
+    summary: `${id > 0 ? "Updated" : "Created"} ${category} feature (${status})`,
+    metadata: { slug, category, status, photoCount: mediaGallery.length },
+  });
 
   updateTag("portfolio");
   updateTag("features");
+  refreshAdminViews();
 }
 
 export async function deleteFeatureAction(id: number) {
   await requireAdmin();
+  const [existing] = await db
+    .select({ id: features.id, title: features.title, category: features.category })
+    .from(features)
+    .where(eq(features.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
   await db.delete(features).where(eq(features.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "feature",
+    entityId: existing.id,
+    entityLabel: existing.title,
+    summary: `Deleted ${existing.category} feature item`,
+  });
+
   updateTag("portfolio");
   updateTag("features");
+  refreshAdminViews();
 }
 
-/* --- 5. Engagements --- */
+/* -------------------------------------------------------------------------- */
+/* 5. Engagements                                                             */
+/* -------------------------------------------------------------------------- */
 export async function saveEngagementAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id") || 0);
+  const title = String(formData.get("title") || "").trim();
+  const mediaGallery = parseGallery(formData.get("mediaGallery"));
 
   const payload = {
-    title: String(formData.get("title") || ""),
-    organization: String(formData.get("organization") || ""),
-    role: String(formData.get("role") || ""),
-    eventDate: String(formData.get("eventDate") || ""),
-    location: String(formData.get("location") || "Remote"),
-    description: String(formData.get("description") || ""),
-    proofUrl: String(formData.get("proofUrl") || "") || null,
-    mediaGallery: parseGallery(formData.get("mediaGallery")),
+    title,
+    organization: String(formData.get("organization") || "").trim(),
+    role: String(formData.get("role") || "").trim(),
+    eventDate: String(formData.get("eventDate") || "").trim(),
+    location: String(formData.get("location") || "Remote").trim(),
+    description: String(formData.get("description") || "").trim(),
+    proofUrl: String(formData.get("proofUrl") || "").trim() || null,
+    mediaGallery,
   };
 
+  let savedId = id;
   if (id > 0) {
     await db.update(engagements).set(payload).where(eq(engagements.id, id));
   } else {
-    await db.insert(engagements).values(payload);
+    const [inserted] = await db
+      .insert(engagements)
+      .values(payload)
+      .returning({ id: engagements.id });
+    savedId = inserted?.id ?? 0;
   }
+
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "engagement",
+    entityId: savedId,
+    entityLabel: title,
+    summary: `${id > 0 ? "Updated" : "Created"} engagement with ${payload.organization}`,
+    metadata: { organization: payload.organization, role: payload.role, photoCount: mediaGallery.length },
+  });
 
   updateTag("portfolio");
   updateTag("landing");
+  refreshAdminViews();
 }
 
 export async function deleteEngagementAction(id: number) {
   await requireAdmin();
+  const [existing] = await db
+    .select({ id: engagements.id, title: engagements.title })
+    .from(engagements)
+    .where(eq(engagements.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
   await db.delete(engagements).where(eq(engagements.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "engagement",
+    entityId: existing.id,
+    entityLabel: existing.title,
+    summary: "Deleted engagement entry",
+  });
+
   updateTag("portfolio");
   updateTag("landing");
+  refreshAdminViews();
 }
 
-/* --- 6. Achievements --- */
+/* -------------------------------------------------------------------------- */
+/* 6. Achievements                                                            */
+/* -------------------------------------------------------------------------- */
 export async function saveAchievementAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id") || 0);
+  const title = String(formData.get("title") || "").trim();
+  const mediaGallery = parseGallery(formData.get("mediaGallery"));
 
   const payload = {
-    title: String(formData.get("title") || ""),
-    issuer: String(formData.get("issuer") || ""),
-    dateEarned: String(formData.get("dateEarned") || ""),
-    category: String(formData.get("category") || "Achievement"),
-    credentialUrl: String(formData.get("credentialUrl") || "") || null,
-    mediaGallery: parseGallery(formData.get("mediaGallery")),
+    title,
+    issuer: String(formData.get("issuer") || "").trim(),
+    dateEarned: String(formData.get("dateEarned") || "").trim(),
+    category: String(formData.get("category") || "Achievement").trim(),
+    credentialUrl: String(formData.get("credentialUrl") || "").trim() || null,
+    mediaGallery,
   };
 
+  let savedId = id;
   if (id > 0) {
     await db.update(achievements).set(payload).where(eq(achievements.id, id));
   } else {
-    await db.insert(achievements).values(payload);
+    const [inserted] = await db
+      .insert(achievements)
+      .values(payload)
+      .returning({ id: achievements.id });
+    savedId = inserted?.id ?? 0;
   }
+
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "achievement",
+    entityId: savedId,
+    entityLabel: title,
+    summary: `${id > 0 ? "Updated" : "Created"} achievement (${payload.category})`,
+    metadata: { issuer: payload.issuer, category: payload.category, photoCount: mediaGallery.length },
+  });
 
   updateTag("portfolio");
   updateTag("landing");
+  refreshAdminViews();
 }
 
 export async function deleteAchievementAction(id: number) {
   await requireAdmin();
+  const [existing] = await db
+    .select({ id: achievements.id, title: achievements.title })
+    .from(achievements)
+    .where(eq(achievements.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
   await db.delete(achievements).where(eq(achievements.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "achievement",
+    entityId: existing.id,
+    entityLabel: existing.title,
+    summary: "Deleted achievement entry",
+  });
+
   updateTag("portfolio");
   updateTag("landing");
+  refreshAdminViews();
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. Media Assets                                                            */
+/* -------------------------------------------------------------------------- */
+export async function deleteMediaAssetAction(id: number) {
+  await requireAdmin();
+  const [asset] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.id, id))
+    .limit(1);
+
+  if (!asset) return;
+
+  if (
+    process.env.BLOB_READ_WRITE_TOKEN &&
+    asset.url.includes("blob.vercel-storage.com")
+  ) {
+    try {
+      await del(asset.url);
+    } catch (err) {
+      console.error("Vercel Blob delete skipped:", err);
+    }
+  }
+
+  await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "media",
+    entityId: asset.id,
+    entityLabel: asset.fileName,
+    summary: `Deleted media asset from folder "${asset.folder}"`,
+    metadata: { url: asset.url, folder: asset.folder },
+  });
+
+  refreshAdminViews();
 }

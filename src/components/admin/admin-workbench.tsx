@@ -15,14 +15,17 @@ import {
   Trash2,
   User,
 } from "lucide-react";
+
 import type {
   AchievementItem,
   EngagementItem,
   FeatureItem,
+  MediaAssetItem,
   PostItem,
   ProjectItem,
   SiteProfile,
 } from "@/db/schema";
+
 import {
   deleteAchievementAction,
   deleteEngagementAction,
@@ -48,6 +51,12 @@ type SectionKey =
   | "engagements"
   | "achievements";
 
+
+const inputCls =
+  "w-full rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-sm text-ink focus:border-brand-purple focus:outline-none";
+const labelCls =
+  "block font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1";
+
 interface AdminWorkbenchProps {
   profile: SiteProfile | null;
   projects: ProjectItem[];
@@ -55,12 +64,8 @@ interface AdminWorkbenchProps {
   features: FeatureItem[];
   engagements: EngagementItem[];
   achievements: AchievementItem[];
+  mediaAssets: MediaAssetItem[];
 }
-
-const inputCls =
-  "w-full rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-sm text-ink focus:border-brand-purple focus:outline-none";
-const labelCls =
-  "block font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1";
 
 export function AdminWorkbench({
   profile,
@@ -69,6 +74,7 @@ export function AdminWorkbench({
   features,
   engagements,
   achievements,
+  mediaAssets,
 }: AdminWorkbenchProps) {
   const [section, setSection] = useState<SectionKey>("posts");
   const [editingId, setEditingId] = useState<number | "new" | null>(null);

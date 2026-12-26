@@ -1,23 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2, Upload } from "lucide-react";
-import type { MediaGalleryItem } from "@/db/schema";
+import { useRouter } from "next/navigation";
+import {
+  ArrowDown,
+  ArrowUp,
+  Images,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import type { MediaAssetItem, MediaGalleryItem } from "@/db/schema";
+import { MediaPickerModal } from "@/components/admin/media-picker-modal";
 
 interface PhotoEnsembleEditorProps {
   name?: string;
   folder: string;
   initialItems: MediaGalleryItem[];
+  mediaAssets?: MediaAssetItem[];
 }
 
 export function PhotoEnsembleEditor({
   name = "mediaGallery",
   folder,
   initialItems,
+  mediaAssets = [],
 }: PhotoEnsembleEditorProps) {
+  const router = useRouter();
   const [items, setItems] = useState<MediaGalleryItem[]>(initialItems || []);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const visualAssets = mediaAssets.filter(
+    (asset) => asset.mediaType !== "document"
+  );
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -53,12 +70,29 @@ export function PhotoEnsembleEditor({
           },
         ]);
       }
+
+      // Refresh server data so newly uploaded files appear in the Media Library
+      router.refresh();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
       e.target.value = "";
     }
+  }
+
+  function handlePickFromLibrary(asset: MediaAssetItem) {
+    setItems((prev) => [
+      ...prev,
+      {
+        url: asset.url,
+        alt: asset.altText || asset.fileName.replace(/\.[^/.]+$/, ""),
+        type: asset.mediaType === "video" ? "video" : "image",
+        contextTag: asset.folder,
+        caption: "",
+      },
+    ]);
+    setPickerOpen(false);
   }
 
   function addManualFrame() {
@@ -92,13 +126,15 @@ export function PhotoEnsembleEditor({
     <div className="space-y-3 rounded-xl border border-border-subtle bg-surface/60 p-4">
       <input type="hidden" name={name} value={JSON.stringify(items)} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Header & Action Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <p className="font-mono text-xs font-bold text-ink uppercase">
+          <p className="font-mono text-xs font-bold tracking-wider text-ink uppercase">
             Supporting Photo Ensemble ({items.length})
           </p>
           <p className="font-body text-xs text-ink-muted">
-            Upload photos/videos or paste URLs with captions for context.
+            Upload files, pick from your Media Library, or paste URLs with
+            context captions.
           </p>
         </div>
 
@@ -118,6 +154,15 @@ export function PhotoEnsembleEditor({
 
           <button
             type="button"
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-goldenrod/50 bg-goldenrod-soft/60 px-3 py-2 font-mono text-xs font-bold text-goldenrod transition hover:bg-goldenrod-soft"
+          >
+            <Images className="h-3.5 w-3.5" />
+            Pick from Library
+          </button>
+
+          <button
+            type="button"
             onClick={addManualFrame}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3 py-2 font-mono text-xs font-bold text-ink transition hover:border-goldenrod"
           >
@@ -133,6 +178,7 @@ export function PhotoEnsembleEditor({
         </p>
       )}
 
+      {/* Editable Frame List */}
       {items.length > 0 && (
         <div className="space-y-3">
           {items.map((item, idx) => (
@@ -140,9 +186,9 @@ export function PhotoEnsembleEditor({
               key={idx}
               className="grid gap-3 rounded-lg border border-border-subtle bg-canvas p-3 sm:grid-cols-12"
             >
-              {/* Thumbnail Preview */}
+              {/* Thumbnail Preview + Reorder Controls */}
               <div className="sm:col-span-3">
-                <div className="aspect-[4/3] overflow-hidden rounded-md border border-border-subtle bg-surface">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-md border border-border-subtle bg-surface">
                   {item.url ? (
                     item.type === "video" ? (
                       <video
@@ -154,24 +200,29 @@ export function PhotoEnsembleEditor({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={item.url}
-                        alt={item.alt || "Preview"}
+                        alt={item.alt || `Frame ${idx + 1}`}
                         className="h-full w-full object-cover"
                       />
                     )
                   ) : (
-                    <div className="flex h-full items-center justify-center font-mono text-[10px] text-ink-muted">
-                      FRAME {idx + 1}
+                    <div className="flex h-full items-center justify-center font-mono text-[10px] font-bold text-ink-muted">
+                      FRAME {String(idx + 1).padStart(2, "0")}
                     </div>
                   )}
+
+                  <span className="absolute top-1.5 left-1.5 rounded-sm bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
                 </div>
+
                 <div className="mt-2 flex items-center justify-between gap-1">
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => moveItem(idx, -1)}
                       disabled={idx === 0}
-                      className="rounded-md border border-border-subtle p-1 text-ink-muted hover:text-ink disabled:opacity-40"
-                      aria-label="Move up"
+                      className="cursor-pointer rounded-md border border-border-subtle p-1 text-ink-muted transition hover:border-brand-purple hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Move frame up"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -179,16 +230,17 @@ export function PhotoEnsembleEditor({
                       type="button"
                       onClick={() => moveItem(idx, 1)}
                       disabled={idx === items.length - 1}
-                      className="rounded-md border border-border-subtle p-1 text-ink-muted hover:text-ink disabled:opacity-40"
-                      aria-label="Move down"
+                      className="cursor-pointer rounded-md border border-border-subtle p-1 text-ink-muted transition hover:border-brand-purple hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Move frame down"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => removeItem(idx)}
-                    className="rounded-md border border-accent-coral/30 p-1 text-accent-coral hover:bg-accent-coral/10"
+                    className="cursor-pointer rounded-md border border-accent-coral/30 p-1 text-accent-coral transition hover:bg-accent-coral/10"
                     aria-label="Remove frame"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -196,7 +248,7 @@ export function PhotoEnsembleEditor({
                 </div>
               </div>
 
-              {/* Fields */}
+              {/* Metadata & Caption Fields */}
               <div className="space-y-2 sm:col-span-9">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <input
@@ -204,7 +256,7 @@ export function PhotoEnsembleEditor({
                     placeholder="Image / Video URL (/images/... or https://...)"
                     value={item.url}
                     onChange={(e) => updateItem(idx, { url: e.target.value })}
-                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink sm:col-span-2"
+                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-brand-purple focus:outline-none sm:col-span-2"
                   />
                   <select
                     value={item.type}
@@ -213,7 +265,7 @@ export function PhotoEnsembleEditor({
                         type: e.target.value === "video" ? "video" : "image",
                       })
                     }
-                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink"
+                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-brand-purple focus:outline-none"
                   >
                     <option value="image">Image</option>
                     <option value="video">Video</option>
@@ -226,16 +278,16 @@ export function PhotoEnsembleEditor({
                     placeholder="Photo Title / Alt Text"
                     value={item.alt}
                     onChange={(e) => updateItem(idx, { alt: e.target.value })}
-                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-purple focus:outline-none"
                   />
                   <input
                     type="text"
-                    placeholder="Context Tag (e.g. Field Test, Plenary)"
+                    placeholder="Context Tag (e.g. Field Test, Day 3 Plenary)"
                     value={item.contextTag || ""}
                     onChange={(e) =>
                       updateItem(idx, { contextTag: e.target.value })
                     }
-                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink"
+                    className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-brand-purple focus:outline-none"
                   />
                 </div>
 
@@ -244,12 +296,21 @@ export function PhotoEnsembleEditor({
                   placeholder="Context caption explaining what's happening in this photo..."
                   value={item.caption}
                   onChange={(e) => updateItem(idx, { caption: e.target.value })}
-                  className="w-full rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-body text-xs text-ink"
+                  className="w-full rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 font-body text-xs text-ink focus:border-brand-purple focus:outline-none"
                 />
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {/* Reusable Media Library Picker Modal */}
+      {pickerOpen && (
+        <MediaPickerModal
+          assets={visualAssets}
+          onSelect={handlePickFromLibrary}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
     </div>
   );

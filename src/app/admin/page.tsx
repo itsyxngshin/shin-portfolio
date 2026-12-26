@@ -6,6 +6,7 @@ import {
   achievements,
   engagements,
   features,
+  mediaAssets,
   posts,
   projects,
   siteProfile,
@@ -31,6 +32,7 @@ async function AdminGate() {
     allFeatures,
     allEngagements,
     allAchievements,
+    allMedia,
   ] = await Promise.all([
     db.select().from(siteProfile).limit(1),
     db.select().from(projects).orderBy(desc(projects.createdAt)),
@@ -38,6 +40,7 @@ async function AdminGate() {
     db.select().from(features).orderBy(desc(features.createdAt)),
     db.select().from(engagements).orderBy(desc(engagements.createdAt)),
     db.select().from(achievements).orderBy(desc(achievements.createdAt)),
+    db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt)),
   ]);
 
   return (
@@ -48,6 +51,7 @@ async function AdminGate() {
       features={allFeatures}
       engagements={allEngagements}
       achievements={allAchievements}
+      mediaAssets={allMedia}
     />
   );
 }
@@ -58,7 +62,7 @@ export default function AdminPage() {
       fallback={
         <main className="bg-ambient-mesh flex min-h-screen items-center justify-center p-8">
           <div className="glass-panel rounded-xl px-6 py-4 font-mono text-xs font-bold text-ink-muted">
-            Loading CMS...
+            Loading CMS Command Deck...
           </div>
         </main>
       }

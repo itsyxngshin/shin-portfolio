@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { db } from "@/db";
 import { mediaAssets } from "@/db/schema";
+import { recordAuditLog } from "@/lib/audit"; 
 
 export async function POST(req: Request) {
   const authed = await isAdminAuthenticated();
@@ -50,6 +51,29 @@ export async function POST(req: Request) {
     folder,
     sizeBytes: file.size,
   });
+
+  const [inserted] = await db
+    .insert(mediaAssets)
+    .values({
+        fileName: file.name,
+        fileKey: blob.pathname,
+        url: blob.url,
+        mediaType,
+        mimeType: file.type || "application/octet-stream",
+        altText,
+        folder,
+        sizeBytes: file.size,
+    })
+    .returning({ id: mediaAssets.id });
+
+    await recordAuditLog({
+    action: "upload",
+    entityType: "media",
+    entityId: inserted?.id,
+    entityLabel: file.name,
+    summary: `Uploaded ${mediaType} asset to folder "${folder}"`,
+    metadata: { folder, mimeType: file.type, sizeBytes: file.size, url: blob.url },
+    });
 
   return NextResponse.json({
     url: blob.url,

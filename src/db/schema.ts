@@ -35,6 +35,16 @@ export const featureCategoryEnum = pgEnum("feature_category", [
   "case-study",
 ]);
 
+export const auditActionEnum = pgEnum("audit_action", [
+  "create",
+  "update",
+  "delete",
+  "upload",
+  "login",
+  "logout",
+  "login_failed",
+]);
+
 /* --- Shared JSONB Types --- */
 export interface MetricItem {
     label: string;
@@ -208,6 +218,25 @@ export const features = pgTable("features", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+/* --- 9. Admin Audit Logs --- */
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  action: auditActionEnum("action").notNull(),
+  entityType: text("entity_type").notNull(), // "auth" | "profile" | "project" | "post" | "feature" | "engagement" | "achievement" | "media"
+  entityId: text("entity_id"),
+  entityLabel: text("entity_label").notNull(),
+  summary: text("summary").notNull(),
+  metadata: jsonb("metadata")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
+  ipAddress: text("ip_address").notNull().default("unknown"),
+  userAgent: text("user_agent").notNull().default("unknown"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+
+
 /* --- Enhanced Photo / Video Ensemble Item --- */
 /* --- Inferred Row Types for UI Components --- */
 export type SiteProfile = typeof siteProfile.$inferSelect;
@@ -217,3 +246,5 @@ export type PostItem = typeof posts.$inferSelect;
 export type EngagementItem = typeof engagements.$inferSelect;
 export type AchievementItem = typeof achievements.$inferSelect;
 export type FeatureItem = typeof features.$inferSelect;
+export type MediaAssetItem = typeof mediaAssets.$inferSelect;
+export type AuditLogItem = typeof auditLogs.$inferSelect;
