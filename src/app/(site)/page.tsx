@@ -5,6 +5,7 @@ import { Navbar } from "@/components/site/navbar";
 import { HeroSection } from "@/components/site/hero-section";
 import { ServicesBand } from "@/components/site/services-band";
 import { ShowcaseFolders } from "@/components/site/showcase-folders";
+import { AffiliationsStrip } from "@/components/site/affiliations-strip"
 
 export default async function HomePage() {
     const {
@@ -13,6 +14,7 @@ export default async function HomePage() {
         projects,
         posts,
         engagements,
+        affiliations,
         achievements,
     } = await getLandingPageData();
 
@@ -42,6 +44,7 @@ export default async function HomePage() {
 
             <main>
                 <HeroSection profile={profile} />
+                <AffiliationsStrip affiliations={affiliations} />
                 <ServicesBand profile={profile} services={services} />
                 <ShowcaseFolders
                     projects={projects}

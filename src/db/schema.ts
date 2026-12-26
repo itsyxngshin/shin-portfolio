@@ -271,6 +271,21 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const affiliations = pgTable("affiliations", {
+  id: serial("id").primaryKey(),
+  organization: text("organization").notNull(),
+  role: text("role").notNull(),
+  period: text("period").notNull(),
+  category: text("category").notNull().default("Advocacy"),
+  description: text("description").notNull().default(""),
+  logoUrl: text("logo_url"),
+  websiteUrl: text("website_url"),
+  accent: accentColorEnum("accent").notNull().default("purple"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 /* -------------------------------------------------------------------------- */
 /* Inferred Row Types                                                         */
 /* -------------------------------------------------------------------------- */
@@ -283,3 +298,4 @@ export type EngagementItem = typeof engagements.$inferSelect;
 export type AchievementItem = typeof achievements.$inferSelect;
 export type FeatureItem = typeof features.$inferSelect;
 export type AuditLogItem = typeof auditLogs.$inferSelect;
+export type AffiliationItem = typeof affiliations.$inferSelect;

@@ -1,9 +1,10 @@
 import { Suspense } from "react";
-import { desc } from "drizzle-orm";
+import { asc, desc } from "drizzle-orm";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { db } from "@/db";
 import {
   achievements,
+  affiliations,
   engagements,
   features,
   mediaAssets,
@@ -32,6 +33,7 @@ async function AdminGate() {
     allFeatures,
     allEngagements,
     allAchievements,
+    allAffiliations,
     allMedia,
   ] = await Promise.all([
     db.select().from(siteProfile).limit(1),
@@ -40,6 +42,10 @@ async function AdminGate() {
     db.select().from(features).orderBy(desc(features.createdAt)),
     db.select().from(engagements).orderBy(desc(engagements.createdAt)),
     db.select().from(achievements).orderBy(desc(achievements.createdAt)),
+    db
+      .select()
+      .from(affiliations)
+      .orderBy(asc(affiliations.sortOrder), desc(affiliations.createdAt)),
     db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt)),
   ]);
 
@@ -51,6 +57,7 @@ async function AdminGate() {
       features={allFeatures}
       engagements={allEngagements}
       achievements={allAchievements}
+      affiliations={allAffiliations}
       mediaAssets={allMedia}
     />
   );

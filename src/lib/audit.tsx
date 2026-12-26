@@ -21,6 +21,7 @@ interface RecordAuditInput {
     | "feature"
     | "engagement"
     | "achievement"
+    | "affiliation"
     | "media";
   entityId?: string | number | null;
   entityLabel: string;

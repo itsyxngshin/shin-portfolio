@@ -9,6 +9,7 @@ import {
   engagements,
   achievements,
   features,
+  affiliations,
 } from "@/db/schema";
 
 const PORTFOLIO_CACHE = {
@@ -25,6 +26,7 @@ export async function getLandingPageData() {
   const [
     [profile],
     activeServices,
+    activeAffiliations,
     publishedProjects,
     publishedPosts,
     allEngagements,
@@ -36,6 +38,11 @@ export async function getLandingPageData() {
       .from(services)
       .where(eq(services.isActive, true))
       .orderBy(asc(services.sortOrder)),
+    db
+      .select()
+      .from(affiliations)
+      .where(eq(affiliations.isActive, true))
+      .orderBy(asc(affiliations.sortOrder), desc(affiliations.createdAt)),
     db
       .select()
       .from(projects)
@@ -53,6 +60,7 @@ export async function getLandingPageData() {
   return {
     profile,
     services: activeServices,
+    affiliations: activeAffiliations,
     projects: publishedProjects,
     posts: publishedPosts,
     engagements: allEngagements,

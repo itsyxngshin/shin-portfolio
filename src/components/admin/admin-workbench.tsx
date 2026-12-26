@@ -8,6 +8,7 @@ import {
   Briefcase,
   ExternalLink,
   FolderGit2,
+  Building2,
   LogOut,
   Plus,
   Save,
@@ -24,6 +25,7 @@ import type {
   PostItem,
   ProjectItem,
   SiteProfile,
+  AffiliationItem
 } from "@/db/schema";
 
 import {
@@ -39,7 +41,10 @@ import {
   savePostAction,
   saveProjectAction,
   updateProfileAction,
+  saveAffiliationAction, 
+  deleteAffiliationAction,
 } from "@/app/admin/actions";
+
 import { PhotoEnsembleEditor } from "@/components/admin/photo-ensemble-editor";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { MediaFieldInput } from "@/components/admin/media-field-input";
@@ -50,7 +55,8 @@ type SectionKey =
   | "posts"
   | "features"
   | "engagements"
-  | "achievements";
+  | "achievements"
+  | "affiliations";
 
 
 const inputCls =
@@ -66,6 +72,7 @@ interface AdminWorkbenchProps {
   engagements: EngagementItem[];
   achievements: AchievementItem[];
   mediaAssets: MediaAssetItem[];
+  affiliations: AffiliationItem[];
 }
 
 export function AdminWorkbench({
@@ -75,6 +82,7 @@ export function AdminWorkbench({
   features,
   engagements,
   achievements,
+  affiliations,
   mediaAssets,
 }: AdminWorkbenchProps) {
   const [section, setSection] = useState<SectionKey>("posts");
@@ -98,6 +106,13 @@ export function AdminWorkbench({
     { key: "features", label: "Features", count: features.length, icon: <Sparkles className="h-4 w-4" /> },
     { key: "engagements", label: "Engagements", count: engagements.length, icon: <Briefcase className="h-4 w-4" /> },
     { key: "achievements", label: "Achievements", count: achievements.length, icon: <Award className="h-4 w-4" /> },
+    {
+      key: "affiliations",
+      label: "Affiliations",
+      count: affiliations.length,
+      icon: <Building2 className="h-4 w-4" />,
+    },
+
   ];
 
   const editingProject =
@@ -118,6 +133,7 @@ export function AdminWorkbench({
     typeof editingId === "number"
       ? achievements.find((a) => a.id === editingId)
       : null;
+  const editingAffiliation = typeof editingId === "number" ? affiliations.find((a) => a.id === editingId) : null;
 
   return (
     <div className="bg-ambient-mesh min-h-screen px-3 py-6 text-ink sm:px-6">
@@ -806,6 +822,202 @@ Write your article in Markdown..."
                         type="button"
                         onClick={() => runAction(() => deleteAchievementAction(item.id), "Achievement deleted")}
                         className="cursor-pointer rounded-lg border border-accent-coral/30 px-2.5 py-1.5 text-accent-coral hover:bg-accent-coral/10"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+        {/* ORGANIZATIONAL AFFILIATIONS MANAGER */}
+          {section === "affiliations" && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="font-sans text-xl font-extrabold">
+                  Organizational Affiliations
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingId(editingId === "new" ? null : "new")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand-purple px-3.5 py-2 font-mono text-xs font-bold text-white transition hover:bg-brand-purple-hover"
+                >
+                  <Plus className="h-4 w-4" /> Add Affiliation
+                </button>
+              </div>
+
+              {editingId !== null && (
+                <form
+                  key={String(editingId)}
+                  action={(fd) =>
+                    runAction(
+                      () => saveAffiliationAction(fd),
+                      "Affiliation saved"
+                    )
+                  }
+                  className="space-y-4 rounded-xl border border-brand-purple/30 bg-surface/50 p-4 sm:p-5"
+                >
+                  <input
+                    type="hidden"
+                    name="id"
+                    value={editingAffiliation?.id ?? ""}
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className={labelCls}>Organization Name</label>
+                      <input
+                        name="organization"
+                        defaultValue={editingAffiliation?.organization ?? ""}
+                        className={inputCls}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Role / Position</label>
+                      <input
+                        name="role"
+                        defaultValue={editingAffiliation?.role ?? ""}
+                        className={inputCls}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Period (e.g. 2023 – Present)</label>
+                      <input
+                        name="period"
+                        defaultValue={editingAffiliation?.period ?? ""}
+                        className={inputCls}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Category</label>
+                      <input
+                        name="category"
+                        defaultValue={editingAffiliation?.category ?? "Youth Advocacy"}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Website URL (Optional)</label>
+                      <input
+                        name="websiteUrl"
+                        defaultValue={editingAffiliation?.websiteUrl ?? ""}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className={labelCls}>Accent Color</label>
+                        <select
+                          name="accent"
+                          defaultValue={editingAffiliation?.accent ?? "purple"}
+                          className={inputCls}
+                        >
+                          <option value="purple">Purple</option>
+                          <option value="goldenrod">Goldenrod</option>
+                          <option value="mint">Mint</option>
+                          <option value="coral">Coral</option>
+                          <option value="sky">Sky</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Sort Order</label>
+                        <input
+                          name="sortOrder"
+                          type="number"
+                          defaultValue={editingAffiliation?.sortOrder ?? 0}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <MediaFieldInput
+                    name="logoUrl"
+                    label="Organization Logo (Optional)"
+                    folder="affiliations"
+                    defaultValue={editingAffiliation?.logoUrl}
+                    accept="image/*"
+                    filterType="visual"
+                    placeholder="Upload logo to Neon or pick from Library"
+                    mediaAssets={mediaAssets}
+                  />
+
+                  <div>
+                    <label className={labelCls}>Short Description</label>
+                    <textarea
+                      name="description"
+                      rows={2}
+                      defaultValue={editingAffiliation?.description ?? ""}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-xs font-bold text-ink">
+                    <input
+                      type="checkbox"
+                      name="isActive"
+                      defaultChecked={editingAffiliation?.isActive ?? true}
+                    />
+                    Show on Landing Page
+                  </label>
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      disabled={isPending}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-purple px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-purple-hover disabled:opacity-60"
+                    >
+                      <Save className="h-4 w-4" />
+                      {isPending ? "Saving..." : "Save Affiliation"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="cursor-pointer rounded-lg border border-border-subtle px-4 py-2.5 text-sm font-bold text-ink-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-2.5">
+                {affiliations.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/70 p-4"
+                  >
+                    <div>
+                      <p className="font-sans font-extrabold text-ink">
+                        {item.organization}
+                      </p>
+                      <p className="font-mono text-xs text-ink-muted">
+                        {item.role} • {item.period} • {item.isActive ? "ACTIVE" : "HIDDEN"}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(item.id)}
+                        className="cursor-pointer rounded-lg border border-border-subtle px-3 py-1.5 font-mono text-xs font-bold hover:border-brand-purple"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() =>
+                          runAction(
+                            () => deleteAffiliationAction(item.id),
+                            "Affiliation deleted"
+                          )
+                        }
+                        aria-label={`Delete ${item.organization}`}
+                        className="cursor-pointer rounded-lg border border-accent-coral/30 px-2.5 py-1.5 text-accent-coral hover:bg-accent-coral/10 disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

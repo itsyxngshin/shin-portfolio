@@ -20,6 +20,7 @@ import {
   posts,
   projects,
   siteProfile,
+  affiliations, 
   type MediaGalleryItem,
 } from "@/db/schema";
 
@@ -592,5 +593,82 @@ export async function deleteMediaAssetAction(id: number) {
     metadata: { url: asset.url, folder: asset.folder },
   });
 
+  refreshAdminViews();
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Organizational Affiliations                                             */
+/* -------------------------------------------------------------------------- */
+export async function saveAffiliationAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id") || 0);
+  const organization = String(formData.get("organization") || "").trim();
+  const accent = String(formData.get("accent") || "purple") as
+    | "purple"
+    | "goldenrod"
+    | "mint"
+    | "coral"
+    | "sky";
+
+  const payload = {
+    organization,
+    role: String(formData.get("role") || "").trim(),
+    period: String(formData.get("period") || "").trim(),
+    category: String(formData.get("category") || "Advocacy").trim(),
+    description: String(formData.get("description") || "").trim(),
+    logoUrl: String(formData.get("logoUrl") || "").trim() || null,
+    websiteUrl: String(formData.get("websiteUrl") || "").trim() || null,
+    accent,
+    sortOrder: Number(formData.get("sortOrder") || 0),
+    isActive: formData.get("isActive") === "on",
+  };
+
+  let savedId = id;
+  if (id > 0) {
+    await db.update(affiliations).set(payload).where(eq(affiliations.id, id));
+  } else {
+    const [inserted] = await db
+      .insert(affiliations)
+      .values(payload)
+      .returning({ id: affiliations.id });
+    savedId = inserted?.id ?? 0;
+  }
+
+  await recordAuditLog({
+    action: id > 0 ? "update" : "create",
+    entityType: "affiliation",
+    entityId: savedId,
+    entityLabel: organization,
+    summary: `${id > 0 ? "Updated" : "Added"} organizational affiliation (${payload.role})`,
+    metadata: { role: payload.role, period: payload.period, isActive: payload.isActive },
+  });
+
+  updateTag("portfolio");
+  updateTag("landing");
+  refreshAdminViews();
+}
+
+export async function deleteAffiliationAction(id: number) {
+  await requireAdmin();
+  const [existing] = await db
+    .select({ id: affiliations.id, organization: affiliations.organization })
+    .from(affiliations)
+    .where(eq(affiliations.id, id))
+    .limit(1);
+
+  if (!existing) return;
+
+  await db.delete(affiliations).where(eq(affiliations.id, id));
+
+  await recordAuditLog({
+    action: "delete",
+    entityType: "affiliation",
+    entityId: existing.id,
+    entityLabel: existing.organization,
+    summary: "Deleted organizational affiliation",
+  });
+
+  updateTag("portfolio");
+  updateTag("landing");
   refreshAdminViews();
 }
