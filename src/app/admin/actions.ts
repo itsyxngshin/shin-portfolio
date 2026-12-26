@@ -109,6 +109,12 @@ export async function updateProfileAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
   const fullName = String(formData.get("fullName") || "").trim();
+  const portraitUrl = String(formData.get("portraitUrl") || "").trim() || null;
+  const heroSlides = parseGallery(formData.get("heroSlides"));
+  const portraitType =
+    portraitUrl && /\.(mp4|webm|mov)(\?|$)/i.test(portraitUrl)
+      ? "video"
+      : "image";
 
   await db
     .update(siteProfile)
@@ -123,7 +129,9 @@ export async function updateProfileAction(formData: FormData) {
       aboutSummary: String(formData.get("aboutSummary") || "").trim(),
       availabilityText: String(formData.get("availabilityText") || "").trim(),
       isAvailable: formData.get("isAvailable") === "on",
-      portraitUrl: String(formData.get("portraitUrl") || "").trim() || null,
+      portraitUrl,
+      portraitType,
+      heroSlides,
       cvUrl: String(formData.get("cvUrl") || "").trim() || null,
       socialLinks: {
         github: String(formData.get("github") || "").trim() || undefined,
@@ -139,7 +147,11 @@ export async function updateProfileAction(formData: FormData) {
     entityType: "profile",
     entityId: id,
     entityLabel: fullName || "Site Profile",
-    summary: "Updated hero, bio, availability, and profile links",
+    summary: `Updated profile & hero slideshow (${heroSlides.length} extra slide(s))`,
+    metadata: {
+      hasPortrait: Boolean(portraitUrl),
+      heroSlideCount: heroSlides.length,
+    },
   });
 
   updateTag("portfolio");
@@ -160,13 +172,19 @@ export async function saveProjectAction(formData: FormData) {
     | "draft"
     | "published";
 
+  const coverUrl = String(formData.get("coverUrl") || "").trim() || null;
+  const coverType = (
+    coverUrl && /\.(mp4|webm|mov)(\?|$)/i.test(coverUrl) ? "video" : "image"
+  ) as "image" | "video";
+
   const payload = {
     title,
     slug,
     summary: String(formData.get("summary") || "").trim(),
     techStack: parseList(formData.get("techStack")),
     keyFeatures: parseLines(formData.get("keyFeatures")),
-    coverUrl: String(formData.get("coverUrl") || "").trim() || null,
+    coverUrl,
+    coverType,
     repoUrl: String(formData.get("repoUrl") || "").trim() || null,
     liveUrl: String(formData.get("liveUrl") || "").trim() || null,
     mediaGallery,
@@ -563,17 +581,6 @@ export async function deleteMediaAssetAction(id: number) {
 
   if (!asset) return;
 
-  if (
-    process.env.BLOB_READ_WRITE_TOKEN &&
-    asset.url.includes("blob.vercel-storage.com")
-  ) {
-    try {
-      await del(asset.url);
-    } catch (err) {
-      console.error("Vercel Blob delete skipped:", err);
-    }
-  }
-
   await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
 
   await recordAuditLog({
@@ -581,7 +588,7 @@ export async function deleteMediaAssetAction(id: number) {
     entityType: "media",
     entityId: asset.id,
     entityLabel: asset.fileName,
-    summary: `Deleted media asset from folder "${asset.folder}"`,
+    summary: `Deleted Neon media asset from folder "${asset.folder}"`,
     metadata: { url: asset.url, folder: asset.folder },
   });
 

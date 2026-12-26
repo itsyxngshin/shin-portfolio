@@ -42,6 +42,7 @@ import {
 } from "@/app/admin/actions";
 import { PhotoEnsembleEditor } from "@/components/admin/photo-ensemble-editor";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { MediaFieldInput } from "@/components/admin/media-field-input";
 
 type SectionKey =
   | "profile"
@@ -218,14 +219,25 @@ export function AdminWorkbench({
                   <label className={labelCls}>Availability Banner</label>
                   <input name="availabilityText" defaultValue={profile.availabilityText} className={inputCls} />
                 </div>
-                <div>
-                  <label className={labelCls}>Portrait Image / Video URL</label>
-                  <input name="portraitUrl" defaultValue={profile.portraitUrl ?? ""} className={inputCls} placeholder="/images/portrait.jpg or Blob URL" />
-                </div>
-                <div>
-                  <label className={labelCls}>CV Download URL</label>
-                  <input name="cvUrl" defaultValue={profile.cvUrl ?? ""} className={inputCls} />
-                </div>
+                <MediaFieldInput
+                  name="portraitUrl"
+                  label="Primary Profile Photo (Slide 01)"
+                  folder="profile"
+                  defaultValue={profile.portraitUrl}
+                  accept="image/*,video/*"
+                  filterType="visual"
+                  mediaAssets={mediaAssets}
+                />
+                <MediaFieldInput
+                  name="cvUrl"
+                  label="CV / Resume File (PDF or Link)"
+                  folder="profile"
+                  defaultValue={profile.cvUrl}
+                  accept="application/pdf"
+                  filterType="document"
+                  placeholder="Upload PDF or paste Drive/CV link"
+                  mediaAssets={mediaAssets}
+                />
               </div>
 
               <div>
@@ -256,6 +268,18 @@ export function AdminWorkbench({
                 <input type="checkbox" name="isAvailable" defaultChecked={profile.isAvailable} />
                 Show Availability Indicator on Navbar
               </label>
+
+              <div className="space-y-1.5">
+                <label className={labelCls}>
+                  Landing Page Slideshow Photos (Auto-Cycles After Profile Photo)
+                </label>
+                <PhotoEnsembleEditor
+                  name="heroSlides"
+                  folder="profile"
+                  initialItems={profile.heroSlides ?? []}
+                  mediaAssets={mediaAssets}
+                />
+              </div>
 
               <div>
                 <button
@@ -302,10 +326,16 @@ export function AdminWorkbench({
                       <label className={labelCls}>Slug (auto if blank)</label>
                       <input name="slug" defaultValue={editingProject?.slug ?? ""} className={inputCls} />
                     </div>
-                    <div>
-                      <label className={labelCls}>Cover Image URL</label>
-                      <input name="coverUrl" defaultValue={editingProject?.coverUrl ?? ""} className={inputCls} />
-                    </div>
+                    <MediaFieldInput
+                      name="coverUrl"
+                      label="Project Cover Image or Short Demo Clip"
+                      folder="projects"
+                      defaultValue={editingProject?.coverUrl}
+                      accept="image/*,video/mp4,video/webm"
+                      filterType="visual"
+                      placeholder="Upload to Neon, pick from Library, or paste URL"
+                      mediaAssets={mediaAssets}
+                    />
                     <div>
                       <label className={labelCls}>Status</label>
                       <select name="status" defaultValue={editingProject?.status ?? "published"} className={inputCls}>
@@ -430,10 +460,16 @@ export function AdminWorkbench({
                       </div>
                     </div>
                   </div>
-                  <div>
-                    <label className={labelCls}>Cover Image URL</label>
-                    <input name="coverUrl" defaultValue={editingPost?.coverUrl ?? ""} className={inputCls} />
-                  </div>
+                  <MediaFieldInput
+                    name="coverUrl"
+                    label="Blog Cover Image"
+                    folder="blog"
+                    defaultValue={editingPost?.coverUrl}
+                    accept="image/*"
+                    filterType="visual"
+                    placeholder="Upload to Neon, pick from Library, or paste URL"
+                    mediaAssets={mediaAssets}
+                  />
                   <div>
                     <label className={labelCls}>Excerpt</label>
                     <textarea name="excerpt" rows={2} defaultValue={editingPost?.excerpt ?? ""} className={inputCls} required />
