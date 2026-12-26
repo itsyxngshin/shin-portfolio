@@ -109,3 +109,57 @@ body {
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--glass-border);
 }
+
+/* Hide scrollbars on swipeable mobile folder tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Upbeat Drifting Clouds */
+@keyframes cloud-drift-slow {
+  0% {
+    transform: translate3d(-18%, 0, 0);
+  }
+  100% {
+    transform: translate3d(115vw, 0, 0);
+  }
+}
+
+@keyframes cloud-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-cloud-slow {
+  animation: cloud-drift-slow 58s linear infinite;
+}
+
+.animate-cloud-medium {
+  animation: cloud-drift-slow 42s linear infinite;
+}
+
+.animate-cloud-fast {
+  animation: cloud-drift-slow 31s linear infinite;
+}
+
+.animate-cloud-bob {
+  animation: cloud-bob 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cloud-slow,
+  .animate-cloud-medium,
+  .animate-cloud-fast,
+  .animate-cloud-bob {
+    animation: none;
+  }
+}

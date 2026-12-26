@@ -106,3 +106,46 @@ export async function getPublishedProjectSlugs() {
 
   return rows.length > 0 ? rows : [{ slug: "__placeholder__" }];
 }
+
+export async function getBlogPostsData() {
+  "use cache";
+  cacheLife(PORTFOLIO_CACHE);
+  cacheTag("portfolio", "posts");
+
+  const [[profile], publishedPosts] = await Promise.all([
+    db.select().from(siteProfile).limit(1),
+    db
+      .select()
+      .from(posts)
+      .where(eq(posts.status, "published"))
+      .orderBy(desc(posts.publishedAt), desc(posts.createdAt)),
+  ]);
+
+  return { profile, posts: publishedPosts };
+}
+
+export async function getPostBySlug(slug: string) {
+  "use cache";
+  cacheLife(PORTFOLIO_CACHE);
+  cacheTag("portfolio", "posts", `post-${slug}`);
+
+  const [[profile], [post]] = await Promise.all([
+    db.select().from(siteProfile).limit(1),
+    db.select().from(posts).where(eq(posts.slug, slug)).limit(1),
+  ]);
+
+  return { profile, post };
+}
+
+export async function getPublishedPostSlugs() {
+  "use cache";
+  cacheLife(PORTFOLIO_CACHE);
+  cacheTag("portfolio", "posts");
+
+  const rows = await db
+    .select({ slug: posts.slug })
+    .from(posts)
+    .where(eq(posts.status, "published"));
+
+  return rows.length > 0 ? rows : [{ slug: "__placeholder__" }];
+}
